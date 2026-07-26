@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F3EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171410" media="(prefers-color-scheme: dark)">
+<meta name="description" content="App de casa: listas, notas e info por zona, abierta con etiquetas NFC.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#127968;</text></svg>">
+<title>Casa</title>
+<style>
+  :root{
+    --bg:#F6F3EC; --surface:#FFFFFF; --ink:#28231B; --muted:#8A8172; --line:#E6DFD2;
+    --accent:#33689E; --danger:#B0432F;
+    --radius:16px; --radius-s:10px;
+    --display:ui-rounded,-apple-system,"Segoe UI",system-ui,sans-serif;
+    --body:-apple-system,"Segoe UI",system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#171410; --surface:#211D16; --ink:#EFE9DD; --muted:#9C9280; --line:#332D22; --accent:#7CA5D6; --danger:#E0765F; }
+  }
+  :root[data-theme="light"]{ --bg:#F6F3EC; --surface:#FFFFFF; --ink:#28231B; --muted:#8A8172; --line:#E6DFD2; --accent:#33689E; --danger:#B0432F; }
+  :root[data-theme="dark"]{ --bg:#171410; --surface:#211D16; --ink:#EFE9DD; --muted:#9C9280; --line:#332D22; --accent:#7CA5D6; --danger:#E0765F; }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:var(--body); font-size:16px; line-height:1.5;
+    -webkit-font-smoothing:antialiased; min-height:100vh;
+  }
+  #app{ max-width:640px; margin:0 auto; padding:20px 16px 64px; }
+
+  button{ font:inherit; color:inherit; background:none; border:none; padding:0; cursor:pointer; }
+  input,textarea{ font:inherit; color:var(--ink); }
+  a{ color:var(--accent); }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+
+  .eyebrow{ font-size:12px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:0 0 4px; }
+  h1{ font-family:var(--display); font-weight:800; font-size:30px; line-height:1.15; margin:0 0 20px; text-wrap:balance; }
+  .section-label{ font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:24px 0 8px; }
+
+  /* ---------- Home ---------- */
+  .zgrid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .zcard{
+    display:flex; flex-direction:column; align-items:flex-start; gap:10px;
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px; text-align:left; min-height:118px;
+  }
+  .zcard:active{ transform:scale(.98); }
+  .zicon{
+    width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+    font-size:24px; background:color-mix(in srgb, var(--zc) 16%, var(--surface));
+    border:1px solid color-mix(in srgb, var(--zc) 32%, var(--surface));
+  }
+  .zname{ font-family:var(--display); font-weight:700; font-size:17px; }
+  .zmeta{ font-size:13px; color:var(--muted); margin-top:auto; }
+  .zcard.add{ align-items:center; justify-content:center; border-style:dashed; color:var(--muted); gap:6px; }
+  .zcard.add .plus{ font-size:26px; line-height:1; }
+  .home-foot{ margin-top:28px; font-size:14px; }
+
+  /* ---------- Zone ---------- */
+  .topbar{ display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .back{ font-weight:600; color:var(--accent); font-size:15px; }
+  .edit-toggle{ font-weight:600; color:var(--accent); font-size:15px; padding:6px 12px; border-radius:99px; border:1px solid var(--line); background:var(--surface); }
+  .edit-toggle.on{ background:var(--accent); color:var(--bg); border-color:var(--accent); }
+  .zhero{
+    background:var(--zc); color:#FFF; border-radius:var(--radius);
+    padding:20px; display:flex; align-items:center; gap:14px; margin-bottom:8px;
+  }
+  .zhero .em{ font-size:34px; }
+  .zhero .nm{ font-family:var(--display); font-weight:800; font-size:26px; line-height:1.1; }
+
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:6px 14px; }
+
+  .row{ display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line); }
+  .card .row:last-child{ border-bottom:none; }
+  .row .grow{ flex:1; min-width:0; overflow-wrap:break-word; }
+
+  .check{
+    width:24px; height:24px; border-radius:50%; flex:none;
+    border:2px solid color-mix(in srgb, var(--zc) 55%, var(--surface));
+    display:flex; align-items:center; justify-content:center; color:#FFF; font-size:13px;
+  }
+  .item.done .check{ background:var(--zc); border-color:var(--zc); }
+  .item{ width:100%; text-align:left; }
+  .item.done .grow{ color:var(--muted); text-decoration:line-through; }
+
+  .del{ flex:none; width:28px; height:28px; border-radius:50%; color:var(--danger); font-size:15px; font-weight:700;
+        border:1px solid var(--line); display:flex; align-items:center; justify-content:center; }
+
+  .note-txt{ white-space:pre-wrap; }
+  .note-date{ font-size:12px; color:var(--muted); margin-top:2px; }
+
+  .info-label{ font-size:13px; color:var(--muted); }
+  .info-value{ font-weight:600; overflow-wrap:anywhere; }
+  .copy-btn{ flex:none; font-size:13px; font-weight:600; color:var(--accent); padding:5px 10px; border:1px solid var(--line); border-radius:99px; }
+
+  form.adder{ display:flex; gap:8px; margin-top:8px; }
+  form.adder input, form.adder textarea{
+    flex:1; min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-s);
+    padding:10px 12px; font-size:16px;
+  }
+  form.adder textarea{ resize:vertical; min-height:44px; }
+  form.adder .go{
+    flex:none; font-weight:700; color:#FFF; background:var(--zc,var(--accent)); border-radius:var(--radius-s); padding:10px 16px;
+  }
+  .adder-stack{ display:flex; flex-direction:column; gap:8px; flex:1; }
+
+  .subtle-btn{ font-size:13px; font-weight:600; color:var(--muted); margin:10px 0 4px; }
+  .empty{ color:var(--muted); font-size:14px; padding:12px 0; }
+
+  /* zone settings (edit mode) */
+  .settings .row{ align-items:center; }
+  .swatches{ display:flex; gap:10px; flex-wrap:wrap; padding:4px 0; }
+  .swatch{ width:32px; height:32px; border-radius:50%; border:2px solid transparent; }
+  .swatch.sel{ border-color:var(--ink); box-shadow:0 0 0 2px var(--bg) inset; }
+  .danger-btn{ color:var(--danger); font-weight:600; padding:11px 0; width:100%; text-align:left; }
+  .nfc-url{ font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
+  input.inline-edit{ width:100%; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-s); padding:9px 12px; font-size:16px; }
+  input.emoji-edit{ width:64px; text-align:center; }
+
+  /* ---------- Help ---------- */
+  .steps{ counter-reset:step; list-style:none; margin:0; padding:0; }
+  .steps li{ counter-increment:step; display:flex; gap:14px; padding:14px 0; border-bottom:1px solid var(--line); }
+  .steps li:last-child{ border-bottom:none; }
+  .steps li::before{
+    content:counter(step); flex:none; width:28px; height:28px; border-radius:50%;
+    background:var(--accent); color:var(--bg); font-weight:700; font-size:14px;
+    display:flex; align-items:center; justify-content:center; margin-top:2px;
+  }
+  .hint{ font-size:14px; color:var(--muted); }
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(80px);
+    background:var(--ink); color:var(--bg); font-weight:600; font-size:14px;
+    padding:10px 18px; border-radius:99px; opacity:0; pointer-events:none;
+  }
+  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (prefers-reduced-motion: no-preference){
+    #toast{ transition:opacity .25s, transform .25s; }
+    .zcard{ transition:transform .12s; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+  var LS_KEY = 'casa-app-v1';
+  var COLORS = ['#C8811A','#6E8F4B','#33689E','#2E8C86','#8A5A83','#BC5B3C','#5B6470','#A3803B'];
+
+  /* ---------- utilidades ---------- */
+  function uid(){ return Math.random().toString(36).slice(2,10); }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function slugify(s){
+    return String(s).toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'') || 'zona';
+  }
+  function toast(msg){
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 1600);
+  }
+  function copyText(txt){
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ toast('Copiado'); }, function(){ legacyCopy(txt); });
+    } else legacyCopy(txt);
+  }
+  function legacyCopy(txt){
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try{ document.execCommand('copy'); toast('Copiado'); }catch(e){ toast('No se pudo copiar'); }
+    ta.remove();
+  }
+  function fmtDate(ts){
+    try{ return new Date(ts).toLocaleDateString('es-ES',{day:'numeric',month:'short'}); }
+    catch(e){ return ''; }
+  }
+  function baseUrl(){ return location.href.split('#')[0]; }
+  function zoneUrl(z){ return baseUrl() + '#' + z.slug; }
+
+  /* ---------- estado ---------- */
+  function seed(){
+    return { v:1, zones:[
+      { id:uid(), slug:'cocina', name:'Cocina', icon:'🍳', color:'#C8811A',
+        items:[{id:uid(),text:'Leche',done:false},{id:uid(),text:'Pan',done:false}],
+        notes:[],
+        info:[{id:uid(),label:'Basura orgánica (ejemplo)',value:'Martes y viernes'}] },
+      { id:uid(), slug:'salon', name:'Salón', icon:'🛋️', color:'#6E8F4B',
+        items:[], notes:[{id:uid(),text:'Ideas de pelis para el finde (ejemplo, bórrame)',ts:Date.now()}], info:[] },
+      { id:uid(), slug:'entrada', name:'Entrada', icon:'🔑', color:'#33689E',
+        items:[], notes:[],
+        info:[{id:uid(),label:'WiFi invitados (ejemplo)',value:'Red: MiCasa · Clave: edítame'}] },
+      { id:uid(), slug:'bano', name:'Baño', icon:'🚿', color:'#2E8C86',
+        items:[{id:uid(),text:'Gel de ducha',done:false}], notes:[], info:[] },
+      { id:uid(), slug:'dormitorio', name:'Dormitorio', icon:'🛏️', color:'#8A5A83',
+        items:[], notes:[], info:[] }
+    ]};
+  }
+  var state;
+  try{
+    var raw = localStorage.getItem(LS_KEY);
+    state = raw ? JSON.parse(raw) : seed();
+  }catch(e){ state = seed(); }
+  function save(){
+    try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
+  }
+  function findZone(slug){
+    for (var i=0;i<state.zones.length;i++){
+      if (state.zones[i].slug === slug || state.zones[i].id === slug) return state.zones[i];
+    }
+    return null;
+  }
+
+  /* ---------- router ---------- */
+  var currentSlug = null, editMode = false;
+  function currentTarget(){
+    var h = decodeURIComponent(location.hash.replace(/^#\/?/,'')).trim();
+    if (!h){
+      var q = new URLSearchParams(location.search).get('zona');
+      if (q) h = q.trim();
+    }
+    return h;
+  }
+  function route(){
+    var t = currentTarget();
+    if (t !== currentSlug){
+      editMode = false; currentSlug = t;
+      state.zones.forEach(function(z){ delete z._armed; });
+    }
+    render();
+    window.scrollTo(0,0);
+  }
+  function render(){
+    var app = document.getElementById('app');
+    var t = currentSlug;
+    if (t === 'ayuda'){ app.innerHTML = viewHelp(); return; }
+    var z = t ? findZone(t) : null;
+    app.innerHTML = z ? viewZone(z) : viewHome();
+  }
+  function rerender(){ render(); }
+
+  /* ---------- vistas ---------- */
+  function viewHome(){
+    var cards = state.zones.map(function(z){
+      var pending = z.items.filter(function(i){ return !i.done; }).length;
+      var meta = pending > 0 ? (pending + (pending===1?' pendiente':' pendientes')) : (z.notes.length + z.info.length > 0 ? 'Al día' : '');
+      return '<button class="zcard" data-action="open" data-slug="'+esc(z.slug)+'">' +
+        '<span class="zicon" style="--zc:'+esc(z.color)+'">'+esc(z.icon)+'</span>' +
+        '<span class="zname">'+esc(z.name)+'</span>' +
+        '<span class="zmeta">'+esc(meta)+'</span>' +
+      '</button>';
+    }).join('');
+    return '<p class="eyebrow">Nuestra casa</p>' +
+      '<h1>¿Dónde estás?</h1>' +
+      '<div class="zgrid">' + cards +
+        '<button class="zcard add" data-action="add-zone"><span class="plus">＋</span><span>Añadir zona</span></button>' +
+      '</div>' +
+      '<p class="home-foot"><a href="#ayuda">Cómo configurar las etiquetas NFC →</a></p>';
+  }
+
+  function viewZone(z){
+    var zc = esc(z.color);
+    var html = '<div class="topbar">' +
+      '<button class="back" data-action="home">‹ Inicio</button>' +
+      '<button class="edit-toggle'+(editMode?' on':'')+'" data-action="toggle-edit">'+(editMode?'Listo':'Editar')+'</button>' +
+    '</div>' +
+    '<div class="zhero" style="--zc:'+zc+'"><span class="em">'+esc(z.icon)+'</span><span class="nm">'+esc(z.name)+'</span></div>';
+
+    /* Lista */
+    html += '<p class="section-label">Lista</p><div class="card" style="--zc:'+zc+'">';
+    if (z.items.length === 0) html += '<p class="empty">Nada pendiente.</p>';
+    z.items.forEach(function(it){
+      html += '<div class="row">' +
+        '<button class="item'+(it.done?' done':'')+'" style="display:flex;align-items:center;gap:12px;flex:1;min-width:0" data-action="toggle-item" data-id="'+it.id+'">' +
+          '<span class="check">'+(it.done?'✓':'')+'</span><span class="grow">'+esc(it.text)+'</span>' +
+        '</button>' +
+        (editMode ? '<button class="del" data-action="del-item" data-id="'+it.id+'" aria-label="Eliminar">✕</button>' : '') +
+      '</div>';
+    });
+    html += '</div>' +
+      '<form class="adder" data-action="add-item" style="--zc:'+zc+'">' +
+        '<input name="text" placeholder="Añadir a la lista…" autocomplete="off">' +
+        '<button class="go" type="submit">＋</button>' +
+      '</form>';
+    if (z.items.some(function(i){ return i.done; })){
+      html += '<button class="subtle-btn" data-action="clear-done">Borrar los marcados</button>';
+    }
+
+    /* Notas */
+    html += '<p class="section-label">Notas</p><div class="card">';
+    if (z.notes.length === 0) html += '<p class="empty">Sin notas.</p>';
+    z.notes.forEach(function(n){
+      html += '<div class="row"><div class="grow"><div class="note-txt">'+esc(n.text)+'</div>' +
+        '<div class="note-date">'+esc(fmtDate(n.ts))+'</div></div>' +
+        (editMode ? '<button class="del" data-action="del-note" data-id="'+n.id+'" aria-label="Eliminar">✕</button>' : '') +
+      '</div>';
+    });
+    html += '</div>' +
+      '<form class="adder" data-action="add-note" style="--zc:'+zc+'">' +
+        '<textarea name="text" placeholder="Escribir una nota…" rows="1"></textarea>' +
+        '<button class="go" type="submit">＋</button>' +
+      '</form>';
+
+    /* Info */
+    html += '<p class="section-label">Info</p><div class="card">';
+    if (z.info.length === 0) html += '<p class="empty">Sin datos. Ej.: WiFi, manuales, teléfonos.</p>';
+    z.info.forEach(function(f){
+      var isLink = /^https?:\/\//i.test(f.value);
+      var valueHtml = isLink
+        ? '<a href="'+esc(f.value)+'" target="_blank" rel="noopener">'+esc(f.value)+'</a>'
+        : esc(f.value);
+      html += '<div class="row"><div class="grow">' +
+          '<div class="info-label">'+esc(f.label)+'</div>' +
+          '<div class="info-value">'+valueHtml+'</div></div>' +
+        (editMode
+          ? '<button class="del" data-action="del-info" data-id="'+f.id+'" aria-label="Eliminar">✕</button>'
+          : (isLink ? '' : '<button class="copy-btn" data-action="copy-info" data-id="'+f.id+'">Copiar</button>')) +
+      '</div>';
+    });
+    html += '</div>';
+    if (editMode){
+      html += '<form class="adder" data-action="add-info" style="--zc:'+zc+'">' +
+        '<div class="adder-stack">' +
+          '<input name="label" placeholder="Título (ej. WiFi invitados)" autocomplete="off">' +
+          '<input name="value" placeholder="Dato o enlace https://…" autocomplete="off">' +
+        '</div>' +
+        '<button class="go" type="submit">＋</button>' +
+      '</form>';
+    }
+
+    /* Ajustes de zona */
+    if (editMode){
+      html += '<p class="section-label">Zona</p><div class="card settings">' +
+        '<div class="row"><div class="grow">' +
+          '<div class="info-label">Nombre</div>' +
+          '<input class="inline-edit" data-field="name" value="'+esc(z.name)+'"></div>' +
+          '<input class="inline-edit emoji-edit" data-field="icon" value="'+esc(z.icon)+'" maxlength="4" aria-label="Icono"></div>' +
+        '<div class="row"><div class="grow">' +
+          '<div class="info-label">Color</div>' +
+          '<div class="swatches">' + COLORS.map(function(c){
+            return '<button class="swatch'+(c===z.color?' sel':'')+'" style="background:'+c+'" data-action="set-color" data-color="'+c+'" aria-label="Color '+c+'"></button>';
+          }).join('') + '</div></div></div>' +
+        '<div class="row"><div class="grow">' +
+          '<div class="info-label">URL para la etiqueta NFC</div>' +
+          '<div class="nfc-url">'+esc(zoneUrl(z))+'</div>' +
+          '<div class="hint">No cambia aunque renombres la zona.</div></div>' +
+          '<button class="copy-btn" data-action="copy-url">Copiar</button></div>' +
+        '<div class="row"><button class="danger-btn" data-action="del-zone">'+
+          (z._armed ? '¿Seguro? Tocar otra vez para eliminar' : 'Eliminar esta zona') +
+        '</button></div>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function viewHelp(){
+    return '<div class="topbar"><button class="back" data-action="home">‹ Inicio</button></div>' +
+      '<p class="eyebrow">Guía</p><h1>Etiquetas NFC</h1>' +
+      '<div class="card"><ol class="steps">' +
+        '<li><div>Compra <strong>pegatinas NFC NTAG215</strong> (un paquete de 10 cuesta unos 10&nbsp;€).</div></li>' +
+        '<li><div>En la app, entra en una zona, toca <strong>Editar</strong> y copia su <strong>URL para la etiqueta NFC</strong>.</div></li>' +
+        '<li><div>Instala la app gratuita <strong>NFC Tools</strong> en el iPhone → <em>Escribir</em> → <em>Añadir registro</em> → <em>URL</em> → pega la dirección → <em>Escribir</em>, y acerca la etiqueta.</div></li>' +
+        '<li><div>Pega la etiqueta en su sitio. Al acercar el iPhone (con la pantalla encendida) aparece una notificación; al tocarla se abre la pantalla de esa zona.</div></li>' +
+      '</ol></div>' +
+      '<p class="section-label">Bueno saber</p><div class="card">' +
+        '<div class="row"><div class="grow">Funciona en iPhone XS o más nuevo, sin instalar nada: el lector NFC viene de serie.</div></div>' +
+        '<div class="row"><div class="grow">Las listas y notas se guardan <strong>en cada teléfono</strong>: cada miembro ve las suyas.</div></div>' +
+        '<div class="row"><div class="grow">Si una etiqueta no reacciona, acércala a la <strong>parte superior trasera</strong> del iPhone.</div></div>' +
+      '</div>';
+  }
+
+  /* ---------- acciones ---------- */
+  function zoneNow(){ return findZone(currentSlug); }
+
+  document.addEventListener('click', function(ev){
+    var el = ev.target.closest('[data-action]');
+    if (!el) return;
+    var action = el.getAttribute('data-action');
+    var id = el.getAttribute('data-id');
+    var z = zoneNow();
+
+    if (action === 'open'){ location.hash = el.getAttribute('data-slug'); return; }
+    if (action === 'home'){ location.hash = ''; return; }
+    if (action === 'toggle-edit'){
+      editMode = !editMode;
+      if (z) delete z._armed;
+      rerender(); return;
+    }
+    if (action === 'add-zone'){
+      var n = 1, s;
+      do { s = 'zona' + (n===1?'':'-'+n); n++; } while (findZone(s));
+      var nz = { id:uid(), slug:s, name:'Nueva zona', icon:'🏷️',
+        color:COLORS[state.zones.length % COLORS.length], items:[], notes:[], info:[] };
+      state.zones.push(nz); save();
+      editMode = true; currentSlug = nz.slug;
+      location.hash = nz.slug; rerender(); return;
+    }
+    if (!z) return;
+
+    if (action === 'toggle-item'){
+      var it = z.items.find(function(i){ return i.id===id; });
+      if (it){ it.done = !it.done; save(); rerender(); }
+    }
+    else if (action === 'del-item'){ z.items = z.items.filter(function(i){ return i.id!==id; }); save(); rerender(); }
+    else if (action === 'clear-done'){ z.items = z.items.filter(function(i){ return !i.done; }); save(); rerender(); }
+    else if (action === 'del-note'){ z.notes = z.notes.filter(function(n){ return n.id!==id; }); save(); rerender(); }
+    else if (action === 'del-info'){ z.info = z.info.filter(function(f){ return f.id!==id; }); save(); rerender(); }
+    else if (action === 'copy-info'){
+      var f = z.info.find(function(x){ return x.id===id; });
+      if (f) copyText(f.value);
+    }
+    else if (action === 'copy-url'){ copyText(zoneUrl(z)); }
+    else if (action === 'set-color'){ z.color = el.getAttribute('data-color'); save(); rerender(); }
+    else if (action === 'del-zone'){
+      if (!z._armed){ z._armed = true; rerender(); return; }
+      state.zones = state.zones.filter(function(x){ return x.id!==z.id; });
+      save(); location.hash = ''; toast('Zona eliminada');
+    }
+  });
+
+  document.addEventListener('submit', function(ev){
+    var form = ev.target.closest('form[data-action]');
+    if (!form) return;
+    ev.preventDefault();
+    var z = zoneNow(); if (!z) return;
+    var action = form.getAttribute('data-action');
+
+    if (action === 'add-item'){
+      var t = form.text.value.trim();
+      if (t){ z.items.push({id:uid(), text:t, done:false}); save(); rerender(); }
+    }
+    else if (action === 'add-note'){
+      var t2 = form.text.value.trim();
+      if (t2){ z.notes.unshift({id:uid(), text:t2, ts:Date.now()}); save(); rerender(); }
+    }
+    else if (action === 'add-info'){
+      var lb = form.label.value.trim(), vl = form.value.value.trim();
+      if (lb && vl){ z.info.push({id:uid(), label:lb, value:vl}); save(); rerender(); }
+    }
+  });
+
+  /* edición de nombre/icono de zona */
+  document.addEventListener('change', function(ev){
+    var el = ev.target.closest('input[data-field]');
+    if (!el) return;
+    var z = zoneNow(); if (!z) return;
+    var field = el.getAttribute('data-field');
+    var v = el.value.trim();
+    if (field === 'name' && v){ z.name = v; save(); rerender(); }
+    if (field === 'icon' && v){ z.icon = v; save(); rerender(); }
+  });
+
+  window.addEventListener('hashchange', route);
+  route();
+})();
+</script>
+
+</body>
+</html>
