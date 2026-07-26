@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F6F3EC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171410" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Casa">
 <meta name="description" content="App de casa: listas, notas e info por zona, abierta con etiquetas NFC.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#127968;</text></svg>">
 <title>Casa</title>
@@ -120,6 +121,27 @@
   input.inline-edit{ width:100%; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-s); padding:9px 12px; font-size:16px; }
   input.emoji-edit{ width:64px; text-align:center; }
 
+  /* ---------- Especiales (wifi / gatos) ---------- */
+  .feature-list{ display:flex; flex-direction:column; gap:12px; margin-top:12px; }
+  .frow{ display:flex; align-items:center; gap:14px; width:100%; text-align:left;
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
+  .frow .ft{ flex:1; min-width:0; display:flex; flex-direction:column; }
+  .frow .t{ font-family:var(--display); font-weight:700; font-size:16px; }
+  .frow .s{ font-size:13px; color:var(--muted); }
+  .frow.warn{ border-color:var(--danger); background:color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+  .frow.warn .s{ color:var(--danger); font-weight:600; }
+  .bigval{ font-family:var(--display); font-weight:800; font-size:46px; line-height:1; }
+  .bigunit{ font-size:14px; color:var(--muted); }
+  .bar{ height:8px; border-radius:99px; background:var(--line); overflow:hidden; margin:14px 0 6px; }
+  .bar-fill{ height:100%; border-radius:99px; }
+  .primary-btn{ display:block; width:100%; text-align:center; font-weight:700; font-size:16px;
+    color:#FFF; background:var(--accent); border-radius:var(--radius-s); padding:14px; margin-top:12px; }
+  .pass-value{ font-size:22px; font-weight:700; overflow-wrap:anywhere; }
+  .status-msg{ font-weight:600; }
+  .form-stack{ display:flex; flex-direction:column; gap:10px; padding:12px 0; }
+  .form-stack label{ font-size:13px; color:var(--muted); }
+  .form-stack input{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-s); padding:10px 12px; font-size:16px; width:100%; }
+
   /* ---------- Help ---------- */
   .steps{ counter-reset:step; list-style:none; margin:0; padding:0; }
   .steps li{ counter-increment:step; display:flex; gap:14px; padding:14px 0; border-bottom:1px solid var(--line); }
@@ -210,6 +232,8 @@
     var raw = localStorage.getItem(LS_KEY);
     state = raw ? JSON.parse(raw) : seed();
   }catch(e){ state = seed(); }
+  if (!state.wifi) state.wifi = { s:'', p:'' };
+  if (!state.cats) state.cats = { fullDays:7, warnDays:2, lastRefill:null };
   function save(){
     try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
   }
@@ -223,10 +247,11 @@
   /* ---------- router ---------- */
   var currentSlug = null, editMode = false;
   function currentTarget(){
-    var h = decodeURIComponent(location.hash.replace(/^#\/?/,'')).trim();
+    /* se devuelve sin descodificar: los parámetros del WiFi se descodifican después con URLSearchParams */
+    var h = location.hash.replace(/^#\/?/,'').trim();
     if (!h){
       var q = new URLSearchParams(location.search).get('zona');
-      if (q) h = q.trim();
+      if (q) h = encodeURIComponent(q.trim());
     }
     return h;
   }
@@ -243,7 +268,9 @@
     var app = document.getElementById('app');
     var t = currentSlug;
     if (t === 'ayuda'){ app.innerHTML = viewHelp(); return; }
-    var z = t ? findZone(t) : null;
+    if (t === 'gatos'){ app.innerHTML = viewCats(); return; }
+    if (t === 'wifi' || t.indexOf('wifi?') === 0){ app.innerHTML = viewWifi(t); return; }
+    var z = t ? findZone(decodeURIComponent(t)) : null;
     app.innerHTML = z ? viewZone(z) : viewHome();
   }
   function rerender(){ render(); }
@@ -259,10 +286,25 @@
         '<span class="zmeta">'+esc(meta)+'</span>' +
       '</button>';
     }).join('');
+    var cs = catsStatus();
+    var catsLow = (cs.days !== null && cs.days <= state.cats.warnDays);
+    var catsMeta = cs.days === null ? 'Toca para empezar a controlar la comida'
+      : (catsLow ? '⚠️ Queda poca comida' : ('~' + Math.max(0, Math.round(cs.days)) + ' días de comida'));
+    var wifiMeta = state.wifi.s ? ('Etiqueta lista para «' + esc(state.wifi.s) + '»') : 'Configurar la etiqueta';
     return '<p class="eyebrow">Nuestra casa</p>' +
       '<h1>¿Dónde estás?</h1>' +
       '<div class="zgrid">' + cards +
         '<button class="zcard add" data-action="add-zone"><span class="plus">＋</span><span>Añadir zona</span></button>' +
+      '</div>' +
+      '<div class="feature-list">' +
+        '<button class="frow" data-action="open" data-slug="wifi">' +
+          '<span class="zicon" style="--zc:#33689E">📶</span>' +
+          '<span class="ft"><span class="t">WiFi para invitados</span><span class="s">' + wifiMeta + '</span></span>' +
+        '</button>' +
+        '<button class="frow' + (catsLow ? ' warn' : '') + '" data-action="open" data-slug="gatos">' +
+          '<span class="zicon" style="--zc:#BC5B3C">🐱</span>' +
+          '<span class="ft"><span class="t">Comedero de los gatos</span><span class="s">' + esc(catsMeta) + '</span></span>' +
+        '</button>' +
       '</div>' +
       '<p class="home-foot"><a href="#ayuda">Cómo configurar las etiquetas NFC →</a></p>';
   }
@@ -362,6 +404,123 @@
     return html;
   }
 
+  function catsStatus(){
+    var c = state.cats;
+    if (!c.lastRefill) return { days:null, pct:0 };
+    var elapsed = (Date.now() - c.lastRefill) / 86400000;
+    var rem = c.fullDays - elapsed;
+    return { days: rem, pct: Math.max(0, Math.min(1, rem / c.fullDays)) };
+  }
+
+  /* crea un evento .ics con alarma para el día en que quedará poca comida */
+  function catsAlarm(){
+    var c = state.cats;
+    if (!c.lastRefill){ toast('Primero marca un rellenado'); return; }
+    var when = new Date(c.lastRefill + (c.fullDays - c.warnDays) * 86400000);
+    when.setHours(10, 0, 0, 0);
+    if (when.getTime() < Date.now()) when = new Date(Date.now() + 3600000);
+    function pad(n){ return (n < 10 ? '0' : '') + n; }
+    function local(d){
+      return d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + 'T' +
+             pad(d.getHours()) + pad(d.getMinutes()) + '00';
+    }
+    var end = new Date(when.getTime() + 900000);
+    var ics = [
+      'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Casa//Comedero//ES','CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      'UID:' + uid() + '@casa.local',
+      'DTSTAMP:' + local(new Date()),
+      'DTSTART:' + local(when),
+      'DTEND:' + local(end),
+      'SUMMARY:🐱 Rellenar el comedero de los gatos',
+      'DESCRIPTION:Queda poca comida en el depósito automático.',
+      'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY',
+      'DESCRIPTION:Rellenar el comedero de los gatos','END:VALARM',
+      'END:VEVENT','END:VCALENDAR'
+    ].join('\r\n');
+    var a = document.createElement('a');
+    a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+    a.download = 'comedero-gatos.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Ábrelo para añadirlo al calendario');
+  }
+
+  function viewCats(){
+    var c = state.cats, st = catsStatus();
+    var color, msg;
+    if (st.days === null){ color = 'var(--muted)'; msg = 'Pulsa el botón la próxima vez que rellenes el depósito para empezar a contar.'; }
+    else if (st.days <= 0){ color = 'var(--danger)'; msg = '¡Depósito agotado! Rellena el comedero ya.'; }
+    else if (st.days <= c.warnDays){ color = '#C8811A'; msg = 'Queda poca comida: rellena pronto.'; }
+    else { color = '#6E8F4B'; msg = 'Comida suficiente.'; }
+    var valTxt = st.days === null ? '—' : String(Math.max(0, Math.round(st.days)));
+    var html = '<div class="topbar"><button class="back" data-action="home">‹ Inicio</button></div>' +
+      '<div class="zhero" style="--zc:#BC5B3C"><span class="em">🐱</span><span class="nm">Comedero</span></div>' +
+      '<p class="section-label">Comida restante</p><div class="card"><div style="padding:12px 0">' +
+        '<span class="bigval" style="color:' + color + '">' + valTxt + '</span> <span class="bigunit">días aprox.</span>' +
+        '<div class="bar"><div class="bar-fill" style="width:' + Math.round(st.pct*100) + '%;background:' + color + '"></div></div>' +
+        '<p class="status-msg" style="color:' + color + ';margin:8px 0 4px">' + msg + '</p>' +
+        (c.lastRefill ? '<p class="hint">Último rellenado: ' + esc(fmtDate(c.lastRefill)) + '</p>' : '') +
+        '<button class="primary-btn" style="background:#BC5B3C" data-action="cats-refill">🍽 He rellenado el depósito</button>' +
+        (c.lastRefill ? '<button class="subtle-btn" data-action="cats-alarm" style="margin-top:12px">🔔 Avisarme en el calendario del móvil</button>' : '') +
+      '</div></div>' +
+      '<p class="section-label">Ajustes</p><div class="card">' +
+        '<div class="row"><div class="grow"><div class="info-label">El depósito lleno dura (días)</div></div>' +
+          '<input class="inline-edit emoji-edit" type="number" min="1" step="1" inputmode="numeric" data-cats="fullDays" value="' + c.fullDays + '"></div>' +
+        '<div class="row"><div class="grow"><div class="info-label">Avisar cuando queden (días)</div></div>' +
+          '<input class="inline-edit emoji-edit" type="number" min="1" step="1" inputmode="numeric" data-cats="warnDays" value="' + c.warnDays + '"></div>' +
+        '<div class="row"><div class="grow"><div class="info-label">URL para la etiqueta NFC (junto al comedero)</div>' +
+          '<div class="nfc-url">' + esc(baseUrl() + '#gatos') + '</div></div>' +
+          '<button class="copy-btn" data-action="copy-lit" data-copy="' + esc(baseUrl() + '#gatos') + '">Copiar</button></div>' +
+      '</div>';
+    return html;
+  }
+
+  function viewWifi(t){
+    var qi = t.indexOf('?');
+    var p = new URLSearchParams(qi >= 0 ? t.slice(qi + 1) : '');
+    var s = p.get('s'), pw = p.get('p');
+    if (s && pw){
+      /* vista para invitados (abierta desde la etiqueta) */
+      return '<div class="topbar"><button class="back" data-action="home">‹ Inicio</button></div>' +
+        '<div class="zhero" style="--zc:#33689E"><span class="em">📶</span><span class="nm">WiFi de casa</span></div>' +
+        '<p class="section-label">Conéctate</p><div class="card">' +
+          '<div class="row"><div class="grow"><div class="info-label">Red</div>' +
+            '<div class="info-value">' + esc(s) + '</div></div></div>' +
+          '<div class="row"><div class="grow"><div class="info-label">Contraseña</div>' +
+            '<div class="pass-value">' + esc(pw) + '</div></div></div>' +
+          '<div style="padding:4px 0 14px"><button class="primary-btn" data-action="copy-lit" data-copy="' + esc(pw) + '">Copiar contraseña</button></div>' +
+        '</div>' +
+        '<p class="section-label">Pasos</p><div class="card"><ol class="steps">' +
+          '<li><div>Toca <strong>Copiar contraseña</strong>.</div></li>' +
+          '<li><div>Abre <strong>Ajustes → Wi-Fi</strong> y elige la red <strong>' + esc(s) + '</strong>.</div></li>' +
+          '<li><div>Mantén pulsado el campo de contraseña y <strong>pega</strong>.</div></li>' +
+        '</ol></div>';
+    }
+    /* vista de configuración (sin datos en la URL) */
+    var cfg = state.wifi;
+    var url = (cfg.s && cfg.p) ? (baseUrl() + '#wifi?s=' + encodeURIComponent(cfg.s) + '&p=' + encodeURIComponent(cfg.p)) : null;
+    var html = '<div class="topbar"><button class="back" data-action="home">‹ Inicio</button></div>' +
+      '<div class="zhero" style="--zc:#33689E"><span class="em">📶</span><span class="nm">WiFi para invitados</span></div>' +
+      '<p class="section-label">Datos de la red</p><div class="card"><form class="form-stack" data-action="wifi-save">' +
+        '<label>Nombre de la red (SSID)<input name="red" value="' + esc(cfg.s) + '" autocomplete="off" autocapitalize="none"></label>' +
+        '<label>Contraseña<input name="clave" value="' + esc(cfg.p) + '" autocomplete="off" autocapitalize="none"></label>' +
+        '<button class="primary-btn" type="submit">Guardar</button>' +
+      '</form></div>';
+    if (url){
+      html += '<p class="section-label">Etiqueta NFC</p><div class="card">' +
+        '<div class="row"><div class="grow"><div class="info-label">URL para la etiqueta de invitados</div>' +
+          '<div class="nfc-url">' + esc(url) + '</div>' +
+          '<div class="hint">Los datos del WiFi viajan solo en la etiqueta, no se publican en ningún sitio.</div></div>' +
+          '<button class="copy-btn" data-action="copy-lit" data-copy="' + esc(url) + '">Copiar</button></div>' +
+        '<div class="row"><div class="grow"><a href="' + esc(url) + '">Probar cómo lo verá el invitado →</a></div></div>' +
+      '</div>' +
+      '<p class="section-label">Consejo: conexión en un toque</p><div class="card">' +
+        '<div class="row"><div class="grow">El iPhone no puede unirse al WiFi desde una etiqueta NFC, pero sí desde un <strong>código QR</strong>: en tu iPhone abre la app <strong>Contraseñas → Wi-Fi → tu red → Mostrar código QR</strong>, imprímelo y pégalo junto a la etiqueta. La cámara de cualquier móvil lo lee y conecta al instante; la etiqueta NFC queda como alternativa con la contraseña.</div></div>' +
+      '</div>';
+    }
+    return html;
+  }
+
   function viewHelp(){
     return '<div class="topbar"><button class="back" data-action="home">‹ Inicio</button></div>' +
       '<p class="eyebrow">Guía</p><h1>Etiquetas NFC</h1>' +
@@ -371,6 +530,18 @@
         '<li><div>Instala la app gratuita <strong>NFC Tools</strong> en el iPhone → <em>Escribir</em> → <em>Añadir registro</em> → <em>URL</em> → pega la dirección → <em>Escribir</em>, y acerca la etiqueta.</div></li>' +
         '<li><div>Pega la etiqueta en su sitio. Al acercar el iPhone (con la pantalla encendida) aparece una notificación; al tocarla se abre la pantalla de esa zona.</div></li>' +
       '</ol></div>' +
+      '<p class="section-label">Todas las etiquetas</p><div class="card">' +
+        state.zones.map(function(z){
+          return '<div class="row"><div class="grow"><div class="info-label">' + esc(z.icon + ' ' + z.name) + '</div>' +
+            '<div class="nfc-url">' + esc(zoneUrl(z)) + '</div></div>' +
+            '<button class="copy-btn" data-action="copy-lit" data-copy="' + esc(zoneUrl(z)) + '">Copiar</button></div>';
+        }).join('') +
+        '<div class="row"><div class="grow"><div class="info-label">🐱 Comedero de los gatos</div>' +
+          '<div class="nfc-url">' + esc(baseUrl() + '#gatos') + '</div></div>' +
+          '<button class="copy-btn" data-action="copy-lit" data-copy="' + esc(baseUrl() + '#gatos') + '">Copiar</button></div>' +
+        '<div class="row"><div class="grow"><div class="info-label">📶 WiFi para invitados</div>' +
+          '<div class="hint">Configura la red primero en Inicio → WiFi para invitados; allí aparece su URL.</div></div></div>' +
+      '</div>' +
       '<p class="section-label">Bueno saber</p><div class="card">' +
         '<div class="row"><div class="grow">Funciona en iPhone XS o más nuevo, sin instalar nada: el lector NFC viene de serie.</div></div>' +
         '<div class="row"><div class="grow">Las listas y notas se guardan <strong>en cada teléfono</strong>: cada miembro ve las suyas.</div></div>' +
@@ -390,6 +561,11 @@
 
     if (action === 'open'){ location.hash = el.getAttribute('data-slug'); return; }
     if (action === 'home'){ location.hash = ''; return; }
+    if (action === 'copy-lit'){ copyText(el.getAttribute('data-copy')); return; }
+    if (action === 'cats-refill'){
+      state.cats.lastRefill = Date.now(); save(); rerender(); toast('Depósito lleno'); return;
+    }
+    if (action === 'cats-alarm'){ catsAlarm(); return; }
     if (action === 'toggle-edit'){
       editMode = !editMode;
       if (z) delete z._armed;
@@ -431,8 +607,14 @@
     var form = ev.target.closest('form[data-action]');
     if (!form) return;
     ev.preventDefault();
-    var z = zoneNow(); if (!z) return;
     var action = form.getAttribute('data-action');
+
+    if (action === 'wifi-save'){
+      state.wifi = { s: form.red.value.trim(), p: form.clave.value.trim() };
+      save(); rerender(); toast('WiFi guardado'); return;
+    }
+
+    var z = zoneNow(); if (!z) return;
 
     if (action === 'add-item'){
       var t = form.text.value.trim();
@@ -446,6 +628,16 @@
       var lb = form.label.value.trim(), vl = form.value.value.trim();
       if (lb && vl){ z.info.push({id:uid(), label:lb, value:vl}); save(); rerender(); }
     }
+  });
+
+  /* ajustes del comedero */
+  document.addEventListener('change', function(ev){
+    var el = ev.target.closest('input[data-cats]');
+    if (!el) return;
+    var n = parseInt(el.value, 10);
+    if (isNaN(n) || n < 1) return;
+    state.cats[el.getAttribute('data-cats')] = n;
+    save(); rerender();
   });
 
   /* edición de nombre/icono de zona */
